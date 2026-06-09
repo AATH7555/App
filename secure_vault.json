@@ -1,0 +1,14 @@
+{
+  "users": [
+    {
+      "username": "aathavana is a test user",
+      "password": "$2a$12$wUxJbAHtBy4ZJMsXB.uyhOXJhrmpU2y2zQBGaelvfTHC6Mr5mg6ja",
+      "securityKeyHash": "$2a$12$nji5.q3yUDIwtbbhUX0qlOIiy4HqCTsEQMnwNps/4WR1ri2EpA/7m",
+      "certificate": {
+        "iv": "9032e718e7290db47dbb6429",
+        "content": "d9d5b864f38f325fa25ec7ad688391585bc3c7e1dfcdebee12",
+        "tag": "d770a2499e3c0345046070b46c927216"
+      }
+    }
+  ]
+}

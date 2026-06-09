@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MR SA SIR Secure Vault</title>
+    <link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+    <div id="loginView" class="auth-container">
+        <h2>Login</h2>
+        <form id="loginForm">
+            <div class="input-group">
+                <label>Email / Username</label>
+                <input type="text" id="loginUser" required autocomplete="off">
+            </div>
+            <div class="input-group">
+                <label>Password</label>
+                <input type="password" id="loginPass" required>
+            </div>
+            <div class="options-row">
+                <label class="checkbox-container">
+                    <input type="checkbox"> Remember Me
+                </label>
+                <a href="#">Forgot Password</a>
+            </div>
+            <button type="submit" class="btn-primary">Log in</button>
+        </form>
+        <p class="footer-text">Don't have an account? <span class="toggle-link" onclick="switchView('registerView')">Register</span></p>
+    </div>
+
+    <div id="registerView" class="auth-container hidden">
+        <h2>Register</h2>
+        <form id="registerForm">
+            <div class="input-group">
+                <label>Username / Email</label>
+                <input type="text" id="regUser" required autocomplete="off">
+            </div>
+            <div class="input-group">
+                <label>Password</label>
+                <input type="password" id="regPass" required>
+            </div>
+            <div class="input-group">
+                <label>Master Security Key (Required to Lock Certificate)</label>
+                <input type="password" id="regSecKey" required placeholder="Keep this highly private">
+            </div>
+            <button type="submit" class="btn-primary">Create Secure Account</button>
+        </form>
+        <p class="footer-text">Already registered? <span class="toggle-link" onclick="switchView('loginView')">Login</span></p>
+    </div>
+
+    <div id="dashboardView" class="auth-container dashboard-card hidden">
+        <h2>Secure Dashboard</h2>
+        <p>Welcome back authorized operator.</p>
+        
+        <div class="cert-display-box">
+            <h3>Certificate Credentials Vault</h3>
+            <div id="vaultPrompt">
+                <p style="margin-bottom: 15px; font-size: 0.9rem; color: #ccc;">Data is fully encrypted at rest using AES-256. Provide your structural key verification to interact with records.</p>
+                <button class="btn-primary" onclick="promptUnlock()">Unlock Certificate</button>
+            </div>
+
+            <div id="vaultContent" class="hidden">
+                <div class="input-group">
+                    <label>Your Protected Certificate Number:</label>
+                    <input type="text" id="certNumberField" placeholder="No records stored. Enter code data here...">
+                </div>
+                <div class="cert-actions">
+                    <button class="btn-primary" onclick="saveCertificate()">Save & Encrypt</button>
+                    <button class="btn-primary btn-sec" onclick="lockVaultView()">Lock View</button>
+                </div>
+            </div>
+        </div>
+
+        <button class="btn-primary btn-sec" style="margin-top:25px;" onclick="logout()">Secure Exit / Logout</button>
+    </div>
+
+    <script>
+        let transientSecurityKey = ""; 
+
+        function switchView(viewId) {
+            document.getElementById('loginView').classList.add('hidden');
+            document.getElementById('registerView').classList.add('hidden');
+            document.getElementById('dashboardView').classList.add('hidden');
+            document.getElementById(viewId).classList.remove('hidden');
+        }
+
+        // Handle Register Submission
+        document.getElementById('registerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const username = document.getElementById('regUser').value;
+            const password = document.getElementById('regPass').value;
+            const securityKey = document.getElementById('regSecKey').value;
+
+            const res = await fetch('/api/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password, securityKey })
+            });
+            const data = await res.json();
+            if(data.success) {
+                alert('Account generated cleanly! You can now log in.');
+                switchView('loginView');
+            } else {
+                alert('Security Error: ' + data.error);
+            }
+        });
+
+        // Handle Login Submission
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const username = document.getElementById('loginUser').value;
+            const password = document.getElementById('loginPass').value;
+
+            const res = await fetch('/api/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            const data = await res.json();
+            if(data.success) {
+                switchView('dashboardView');
+            } else {
+                alert('Access Refused: ' + data.error);
+            }
+        });
+
+        // Prompt user for security key to pull and decrypt certificate info
+        async function promptUnlock() {
+            const key = prompt("Enter your Master Security Key to decrypt data records:");
+            if (!key) return;
+
+            const res = await fetch('/api/certificate/unlock', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ securityKey: key })
+            });
+            const data = await res.json();
+
+            if (data.success) {
+                transientSecurityKey = key; // Retain key temporarily in runtime memory only to support quick saving
+                document.getElementById('certNumberField').value = data.certificateNumber;
+                document.getElementById('vaultPrompt').classList.add('hidden');
+                document.getElementById('vaultContent').classList.remove('hidden');
+            } else {
+                alert('Security Warning: ' + data.error);
+            }
+        }
+
+        // Re-encrypt changes back to data database file
+        async function saveCertificate() {
+            const certNum = document.getElementById('certNumberField').value;
+            if(!transientSecurityKey) {
+                alert("Runtime Session Error. Relock and provide valid key context again.");
+                return;
+            }
+
+            const res = await fetch('/api/certificate/save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ securityKey: transientSecurityKey, certificateNumber: certNum })
+            });
+            const data = await res.json();
+            if(data.success) {
+                alert("Encrypted successfully inside local storage vault!");
+            } else {
+                alert("Saving failure: " + data.error);
+            }
+        }
+
+        function lockVaultView() {
+            transientSecurityKey = ""; // Wipe key from memory tracking completely
+            document.getElementById('certNumberField').value = "";
+            document.getElementById('vaultContent').classList.add('hidden');
+            document.getElementById('vaultPrompt').classList.remove('hidden');
+        }
+
+        async function logout() {
+            lockVaultView();
+            await fetch('/api/logout');
+            switchView('loginView');
+        }
+    </script>
+</body>
+</html>
